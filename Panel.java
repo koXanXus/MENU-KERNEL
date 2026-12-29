@@ -6,7 +6,9 @@ import java.util.regex.*;
 
 public class Panel {
     static Surface surface;
-    static float k;
+    static float k, sw, sh, px = 24, py = 80;
+    static boolean moving = false, moved = false;
+    static SurfaceControl sc;
     static boolean open = true, dragging = false;
     static int tab = 0, level = 50;
     static boolean[] on = new boolean[3];
@@ -16,6 +18,8 @@ public class Panel {
         String size = run("wm size");
         float w = num(size, "(\\d+)x\\d+"), h = num(size, "\\d+x(\\d+)");
         k = w / 720f;
+        sw = w;
+        sh = h;
 
         String path = null, info = null;
         for (String block : run("getevent -lp").split("add device")) {
@@ -27,20 +31,16 @@ public class Panel {
         float mx = num(info, "ABS_MT_POSITION_X.*?max (\\d+)") + 1;
         float my = num(info, "ABS_MT_POSITION_Y.*?max (\\d+)") + 1;
 
-        SurfaceControl sc = new SurfaceControl.Builder()
+        sc = new SurfaceControl.Builder()
             .setName("panel").setBufferSize((int) (500 * k), (int) (360 * k))
             .setFormat(PixelFormat.RGBA_8888).build();
-        SurfaceControl.Transaction t = new SurfaceControl.Transaction();
-        SurfaceControl.Transaction.class
-            .getMethod("setPosition", SurfaceControl.class, float.class, float.class)
-            .invoke(t, sc, 24f, 80f);
-        t.setLayer(sc, Integer.MAX_VALUE).setVisibility(sc, true).apply();
+        place();
         surface = new Surface(sc);
         draw();
 
         DataInputStream in = new DataInputStream(new FileInputStream(path));
         byte[] raw = new byte[24];
-        float x = 0, y = 0;
+        float x = 0, y = 0, gx = 0, gy = 0, downX = 0, downY = 0;
         boolean started = false;
         while (true) {
             in.readFully(raw);
@@ -49,15 +49,51 @@ public class Panel {
             if (type == 3 && code == 53) x = value * w / mx;
             if (type == 3 && code == 54) y = value * h / my;
             if (type == 3 && code == 57) {
-                if (value == -1) dragging = false;
-                else started = true;
+                if (value == -1) {
+                    if (moving && !moved && !open) {
+                        open = true;
+                        clamp();
+                        place();
+                        draw();
+                    }
+                    dragging = false;
+                    moving = false;
+                } else started = true;
             }
             if (type == 0 && code == 0) {
-                float ux = (x - 24) / k, uy = (y - 80) / k;
-                if (started) { press(ux, uy); started = false; }
-                else if (dragging) slide(ux);
+                float ux = (x - px) / k, uy = (y - py) / k;
+                if (started) {
+                    started = false;
+                    gx = x - px;
+                    gy = y - py;
+                    downX = x;
+                    downY = y;
+                    moved = false;
+                    press(ux, uy);
+                } else if (moving) {
+                    if (Math.hypot(x - downX, y - downY) > 15 * k) moved = true;
+                    if (moved) {
+                        px = x - gx;
+                        py = y - gy;
+                        clamp();
+                        place();
+                    }
+                } else if (dragging) slide(ux);
             }
         }
+    }
+
+    static void clamp() {
+        px = Math.max(0, Math.min(px, sw - (open ? 500 : 70) * k));
+        py = Math.max(0, Math.min(py, sh - (open ? 360 : 70) * k));
+    }
+
+    static void place() throws Exception {
+        SurfaceControl.Transaction t = new SurfaceControl.Transaction();
+        SurfaceControl.Transaction.class
+            .getMethod("setPosition", SurfaceControl.class, float.class, float.class)
+            .invoke(t, sc, px, py);
+        t.setLayer(sc, Integer.MAX_VALUE).setVisibility(sc, true).apply();
     }
 
     static boolean hit(float x, float y, float l, float t, float w, float h) {
@@ -66,9 +102,10 @@ public class Panel {
 
     static void press(float x, float y) {
         if (!open) {
-            if (hit(x, y, 0, 0, 70, 70)) { open = true; draw(); }
+            if (hit(x, y, 0, 0, 70, 70)) moving = true;
             return;
         }
+        if (hit(x, y, 0, 0, 370, 64)) moving = true;
         if (hit(x, y, 440, 8, 50, 46)) System.exit(0);
         if (hit(x, y, 380, 8, 50, 46)) open = false;
         for (int i = 0; i < 4; i++)
