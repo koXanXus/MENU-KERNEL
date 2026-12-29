@@ -1,0 +1,15 @@
+name: build
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir out
+          javac --release 11 -cp $ANDROID_HOME/platforms/android-34/android.jar -d out Panel.java
+          $ANDROID_HOME/build-tools/34.0.0/d8 --min-api 29 --output panel.jar out/*.class
+      - uses: actions/upload-artifact@v4
+        with:
+          name: panel
+          path: panel.jar
