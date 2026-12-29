@@ -21,8 +21,9 @@ public class Panel {
         p.setColor(Color.rgb(190, 30, 30));
         c.drawRect(20, 56, 220, 100, p);
         p.setColor(Color.WHITE);
-        p.setTextSize(28);
-        c.drawText("EXIT", 90, 88, p);
+        p.setStrokeWidth(5);
+        c.drawLine(108, 66, 132, 90, p);
+        c.drawLine(132, 66, 108, 90, p);
         s.unlockCanvasAndPost(c);
 
         String size = run("wm size"), dev = run("getevent -lp");
